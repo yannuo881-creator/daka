@@ -11,27 +11,14 @@ interface Log {
 }
 
 const API_URL = '/api/logs';
-const DAILY_TARGET = 1;
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 function parseLogTime(timestamp: string) {
   return dayjs(timestamp.replace('T', ' '));
 }
 
-function DakaLogo({ compact = false }: { compact?: boolean }) {
-  return (
-    <div className={`brand-lockup ${compact ? 'brand-lockup--compact' : ''}`} aria-label="达卡健康">
-      <div className="brand-mark" aria-hidden="true">
-        <span className="brand-mark__tick brand-mark__tick--one" />
-        <span className="brand-mark__tick brand-mark__tick--two" />
-        <span className="brand-mark__leaf" />
-        <span className="brand-mark__check" />
-      </div>
-      <div>
-        <strong>达卡健康</strong>
-        {!compact && <span>daka.aisms.sbs</span>}
-      </div>
-    </div>
-  );
+function dayKey(date: dayjs.ConfigType) {
+  return dayjs(date).format('YYYY-MM-DD');
 }
 
 function App() {
@@ -43,185 +30,131 @@ function App() {
   useEffect(() => {
     axios
       .get(API_URL)
-      .then((response) => {
-        setLogs(response.data.logs);
-        setError(null);
-      })
+      .then((response) => setLogs(response.data.logs))
       .catch((err) => {
         console.error('Failed to fetch logs', err);
-        setError('无法获取记录，请检查服务器连接。');
+        setError('无法获取记录，请检查网络。');
       });
   }, []);
 
-  const selectedDateLogs = useMemo(
-    () => logs.filter((log) => parseLogTime(log.timestamp).isSame(selectedDate, 'day')),
-    [logs, selectedDate],
-  );
+  // 每天第一次打卡的时间
+  const firstLogByDay = useMemo(() => {
+    const map = new Map<string, dayjs.Dayjs>();
+    for (const log of logs) {
+      const time = parseLogTime(log.timestamp);
+      const key = dayKey(time);
+      const existing = map.get(key);
+      if (!existing || time.isBefore(existing)) map.set(key, time);
+    }
+    return map;
+  }, [logs]);
 
-  const todayLogsCount = useMemo(
-    () => logs.filter((log) => parseLogTime(log.timestamp).isSame(dayjs(), 'day')).length,
-    [logs],
-  );
+  const today = dayjs();
+  const todayTime = firstLogByDay.get(dayKey(today));
+  const todayCompleted = Boolean(todayTime);
 
-  const todayLog = useMemo(
-    () => logs.find((log) => parseLogTime(log.timestamp).isSame(dayjs(), 'day')),
-    [logs],
-  );
-
-  const todayCompleted = todayLogsCount > 0;
-  const progressPercent = todayCompleted ? 100 : 0;
+  // 连续打卡天数：今天没打卡时从昨天往前数
+  const streak = useMemo(() => {
+    let cursor = todayCompleted ? dayjs() : dayjs().subtract(1, 'day');
+    let count = 0;
+    while (firstLogByDay.has(dayKey(cursor))) {
+      count += 1;
+      cursor = cursor.subtract(1, 'day');
+    }
+    return count;
+  }, [firstLogByDay, todayCompleted]);
 
   const handleRecord = async () => {
-    if (todayCompleted) {
-      setError(null);
-      return;
-    }
+    if (todayCompleted || loading) return;
 
     setLoading(true);
     try {
       const response = await axios.post(API_URL);
-      const newLog = response.data.log;
-      setLogs((currentLogs) => [newLog, ...currentLogs]);
+      setLogs((currentLogs) => [response.data.log, ...currentLogs]);
       setError(null);
     } catch (err) {
       console.error('Failed to record check-in', err);
-      setError('记录失败，请重试。');
+      setError('打卡失败，请再点一次。');
     } finally {
       setLoading(false);
     }
   };
 
-  const hasLogForDate = (date: Date) => {
-    return logs.some((log) => parseLogTime(log.timestamp).isSame(date, 'day'));
-  };
+  // 第一次打卡之前的日子不算漏打
+  const firstEverKey = useMemo(() => [...firstLogByDay.keys()].sort()[0], [firstLogByDay]);
 
   const tileClassName = ({ date, view }: { date: Date; view: string }) => {
     if (view !== 'month') return null;
-    if (hasLogForDate(date)) return 'react-calendar__tile--has-medication';
-    if (dayjs(date).isBefore(dayjs(), 'day')) return 'react-calendar__tile--missed';
+    const key = dayKey(date);
+    if (firstLogByDay.has(key)) return 'tile--done';
+    if (firstEverKey && key > firstEverKey && dayjs(date).isBefore(today, 'day')) return 'tile--missed';
     return null;
   };
 
+  const selected = dayjs(selectedDate);
+  const selectedTime = firstLogByDay.get(dayKey(selected));
+  const selectedStatus = selectedTime
+    ? `${selectedTime.format('HH:mm')} 已打卡`
+    : selected.isAfter(today, 'day')
+      ? '还没到'
+      : '未打卡';
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <DakaLogo />
-        <nav className="topbar__nav" aria-label="主要模块">
-          <a href="#today">今日</a>
-          <a href="#calendar">日历</a>
-          <a href="#history">流水</a>
-        </nav>
+    <main className="app">
+      <header className="header">
+        <strong>达卡健康</strong>
+        <span>
+          {today.format('M月D日')} 周{WEEKDAYS[today.day()]}
+        </span>
       </header>
 
-      <main>
-        <section className="hero" aria-labelledby="hero-title">
-          <div className="hero__copy">
-            <div className="eyebrow">每天一次，准时达卡</div>
-            <h1 id="hero-title">把今天要做的事，稳稳打上勾。</h1>
-            <p>
-              达卡健康用温和提醒、清晰记录和大单元格日历，帮你确认当天的重要事项是否已经打卡。
-            </p>
-            <div className="hero__actions">
-              <button className="primary-action" onClick={handleRecord} disabled={loading || todayCompleted}>
-                <span className="button-icon" aria-hidden="true" />
-                {todayCompleted ? '今日已打卡' : loading ? '同步中' : '开始打卡'}
-              </button>
-              <span className="hero__domain">daka.aisms.sbs</span>
-            </div>
-          </div>
-          <div className="hero__visual" aria-hidden="true">
-            <img src="/images/daka-hero.png" alt="" />
-          </div>
-        </section>
+      <section className="checkin">
+        <button
+          className={`checkin-button ${todayCompleted ? 'checkin-button--done' : ''}`}
+          onClick={handleRecord}
+          disabled={loading || todayCompleted}
+        >
+          {todayTime ? (
+            <>
+              <span className="checkin-button__icon">✓</span>
+              <span className="checkin-button__label">已打卡</span>
+              <span className="checkin-button__time">{todayTime.format('HH:mm')}</span>
+            </>
+          ) : (
+            <span className="checkin-button__label">{loading ? '打卡中…' : '打卡'}</span>
+          )}
+        </button>
 
-        <section className="workspace" aria-label="达卡健康工作台">
-          <aside className="today-panel" id="today">
-            <div className="section-label">今日进度</div>
-            <div className="progress-card">
-              <div className="progress-card__count">
-                <strong>{todayCompleted ? 1 : 0}</strong>
-                <span>/{DAILY_TARGET} 次</span>
-              </div>
-              <div className="progress-track" aria-label={todayCompleted ? '今日已完成打卡' : '今日尚未打卡'}>
-                <span style={{ width: `${progressPercent}%` }} />
-              </div>
-              <p>一天只需确认一次，方便你快速判断今日事项是否已完成。</p>
-            </div>
+        <p className="streak">
+          {streak > 0 ? (
+            <>
+              已连续打卡 <strong>{streak}</strong> 天
+            </>
+          ) : (
+            '今天开始打卡吧'
+          )}
+        </p>
+        {error && <p className="error">{error}</p>}
+      </section>
 
-            <div className="medicine-stack" aria-label="今日打卡确认卡片">
-              <article className="medicine-card">
-                <div>
-                  <h2>今日打卡确认</h2>
-                  <span>每日 1 次</span>
-                </div>
-                <div className="medicine-card__meta">
-                  <strong>{todayLog ? parseLogTime(todayLog.timestamp).format('HH:mm') : '今日'}</strong>
-                  <em className={`status-pill status-pill--${todayCompleted ? 'success' : 'warning'}`}>
-                    {todayCompleted ? '已打卡' : '待打卡'}
-                  </em>
-                </div>
-              </article>
-            </div>
-
-            <button className="record-button" onClick={handleRecord} disabled={loading || todayCompleted}>
-              {todayCompleted ? '今日已打卡' : loading ? '正在同步记录' : '立即打卡'}
-            </button>
-            {error && <p className="error-message">{error}</p>}
-          </aside>
-
-          <section className="calendar-panel" id="calendar">
-            <div className="panel-heading">
-              <div>
-                <div className="section-label">打卡日历</div>
-                <h2>用大格子看清每一天</h2>
-              </div>
-              <div className="calendar-legend">
-                <span className="legend-success">已打卡</span>
-                <span className="legend-warning">未打卡</span>
-              </div>
-            </div>
-            <Calendar
-              onChange={(val) => setSelectedDate(val as Date)}
-              value={selectedDate}
-              tileClassName={tileClassName}
-              locale="zh-CN"
-            />
-          </section>
-
-          <section className="history-panel" id="history">
-            <div className="panel-heading">
-              <div>
-                <div className="section-label">流水记录</div>
-                <h2>{dayjs(selectedDate).format('YYYY年MM月DD日')}</h2>
-              </div>
-              <DakaLogo compact />
-            </div>
-
-            {selectedDateLogs.length === 0 ? (
-              <div className="empty-state">
-                <strong>暂无打卡数据</strong>
-                <span>选择其他日期或完成一次打卡后，这里会显示具体时间。</span>
-              </div>
-            ) : (
-              <ul className="log-list">
-                {selectedDateLogs.map((log) => {
-                  const date = parseLogTime(log.timestamp);
-                  return (
-                    <li key={log.id} className="log-item">
-                      <div className="log-time">{date.format('HH:mm')}</div>
-                      <div>
-                        <strong>已打卡</strong>
-                        <span>{date.format('YYYY-MM-DD')}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </section>
-      </main>
-    </div>
+      <section className="calendar">
+        <Calendar
+          onChange={(val) => setSelectedDate(val as Date)}
+          value={selectedDate}
+          tileClassName={tileClassName}
+          locale="zh-CN"
+          formatDay={(_, date) => String(date.getDate())}
+          formatShortWeekday={(_, date) => WEEKDAYS[date.getDay()]}
+          minDetail="month"
+          prev2Label={null}
+          next2Label={null}
+        />
+        <p className="selected-day">
+          {selected.format('M月D日')}
+          <span className={selectedTime ? 'is-done' : ''}>{selectedStatus}</span>
+        </p>
+      </section>
+    </main>
   );
 }
 
