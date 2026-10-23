@@ -1,13 +1,14 @@
 :root {
   --primary: #2bc173;
   --primary-pressed: #1a9655;
+  --primary-soft: #e3f6eb;
   --accent: #ff7a45;
   --text: #102b1e;
-  --background: #f6faf7;
-  --surface: #ebf7f0;
-  --muted: #758a7e;
-  --border: #e1ebe5;
+  --muted: #7d8f84;
+  --border: #e6eee9;
+  --background: #f5f8f6;
   --white: #ffffff;
+  --card-shadow: 0 6px 20px rgba(16, 43, 30, 0.06);
 }
 
 * {
@@ -17,10 +18,13 @@
 body {
   margin: 0;
   min-width: 320px;
-  background: var(--background);
+  background:
+    radial-gradient(120% 60% at 50% 0%, #dff4e8 0%, rgba(223, 244, 232, 0) 70%),
+    var(--background);
   color: var(--text);
   font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
-  line-height: 1.5;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
@@ -28,62 +32,71 @@ button {
   cursor: pointer;
 }
 
+/* 整页占满一屏，各区块按屏幕高度缩放 */
 .app {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  width: min(440px, 100%);
+  gap: clamp(12px, 2.2vh, 20px);
+  width: min(420px, 100%);
+  min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 20px 16px 32px;
+  padding: clamp(12px, 2vh, 20px) 16px clamp(12px, 2vh, 20px);
 }
 
 .header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
 }
 
 .header strong {
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
 .header span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
   color: var(--muted);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 /* 打卡按钮 */
 .checkin {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  gap: clamp(8px, 1.6vh, 14px);
 }
 
 .checkin-button {
+  --size: clamp(112px, 19vh, 150px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 200px;
-  height: 200px;
+  gap: 2px;
+  width: var(--size);
+  height: var(--size);
   border: 0;
   border-radius: 50%;
-  background: var(--primary);
+  background: linear-gradient(145deg, #3bd182, var(--primary-pressed));
   color: var(--white);
-  box-shadow: 0 16px 36px rgba(43, 193, 115, 0.35);
-  transition: transform 150ms ease, background 150ms ease;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.checkin-button:enabled:hover {
-  background: var(--primary-pressed);
+  box-shadow:
+    0 0 0 8px rgba(43, 193, 115, 0.12),
+    0 12px 28px rgba(26, 150, 85, 0.32);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+  animation: breathe 2.4s ease-in-out infinite;
 }
 
 .checkin-button:enabled:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .checkin-button:disabled {
@@ -91,57 +104,95 @@ button {
 }
 
 .checkin-button__label {
-  font-size: 40px;
+  font-size: calc(var(--size) * 0.22);
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
 }
 
 .checkin-button--done {
   background: var(--white);
   color: var(--primary-pressed);
-  box-shadow: inset 0 0 0 4px var(--primary);
+  box-shadow:
+    inset 0 0 0 3px var(--primary),
+    0 0 0 8px rgba(43, 193, 115, 0.1);
+  animation: none;
 }
 
 .checkin-button--done .checkin-button__label {
-  font-size: 22px;
-  letter-spacing: 0;
+  font-size: calc(var(--size) * 0.13);
+  letter-spacing: 0.04em;
 }
 
 .checkin-button__icon {
-  font-size: 56px;
+  font-size: calc(var(--size) * 0.32);
   font-weight: 800;
   line-height: 1;
 }
 
-.checkin-button__time {
-  color: var(--muted);
-  font-size: 16px;
-  font-weight: 600;
+@keyframes breathe {
+  50% {
+    box-shadow:
+      0 0 0 14px rgba(43, 193, 115, 0.08),
+      0 12px 28px rgba(26, 150, 85, 0.32);
+  }
 }
 
-.streak {
+@media (prefers-reduced-motion: reduce) {
+  .checkin-button {
+    animation: none;
+  }
+}
+
+.checkin__status {
   margin: 0;
   color: var(--muted);
-  font-size: 16px;
+  font-size: 14px;
 }
 
-.streak strong {
-  color: var(--primary-pressed);
-  font-size: 22px;
-}
-
-.error {
-  margin: 0;
+.checkin__status--error {
   color: #bd4e25;
   font-weight: 600;
 }
 
+/* 统计 */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: clamp(10px, 1.6vh, 14px) 0;
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: var(--card-shadow);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--border);
+}
+
+.stat strong {
+  color: var(--primary-pressed);
+  font-size: clamp(20px, 3.2vh, 26px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.stat span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* 日历 */
 .calendar {
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  padding: 8px 10px 10px;
+  border-radius: 14px;
   background: var(--white);
+  box-shadow: var(--card-shadow);
 }
 
 .react-calendar {
@@ -153,14 +204,21 @@ button {
 }
 
 .react-calendar__navigation {
-  margin-bottom: 4px !important;
+  height: 36px;
+  margin-bottom: 2px !important;
 }
 
 .react-calendar__navigation button {
+  min-width: 36px;
   border-radius: 8px;
   color: var(--text);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
+}
+
+.react-calendar__navigation__arrow {
+  color: var(--muted) !important;
+  font-size: 20px !important;
 }
 
 .react-calendar__navigation button:enabled:hover,
@@ -175,53 +233,67 @@ button {
   font-weight: 600;
 }
 
+.react-calendar__month-view__weekdays__weekday {
+  padding: 4px 0 !important;
+}
+
 .react-calendar__month-view__weekdays abbr {
   text-decoration: none;
 }
 
+/* 日期格：用圆形的 abbr 表示状态，格子本身保持透明 */
 .react-calendar__tile {
   position: relative;
-  height: 44px;
-  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  height: clamp(32px, 4.8vh, 40px);
+  padding: 0 !important;
+  background: transparent !important;
   color: var(--text) !important;
-  font-size: 15px !important;
+  font-size: 14px !important;
+}
+
+.react-calendar__tile abbr {
+  display: grid;
+  place-items: center;
+  width: clamp(28px, 4.2vh, 34px);
+  height: clamp(28px, 4.2vh, 34px);
+  border-radius: 50%;
+  transition: background 120ms ease;
+}
+
+.react-calendar__tile:enabled:hover abbr,
+.react-calendar__tile:enabled:focus-visible abbr {
+  background: var(--primary-soft);
 }
 
 .react-calendar__month-view__days__day--neighboringMonth {
-  opacity: 0.35;
+  opacity: 0.3;
 }
 
-.react-calendar__tile:enabled:hover,
-.react-calendar__tile:enabled:focus {
-  background: var(--surface) !important;
+.react-calendar__tile--now abbr {
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1.5px var(--primary);
 }
 
-.react-calendar__tile--now {
-  background: transparent !important;
-  font-weight: 800 !important;
-}
-
-.react-calendar__tile--active {
-  background: transparent !important;
+.react-calendar__tile--active abbr {
   box-shadow: inset 0 0 0 2px var(--text);
 }
 
-.tile--done {
-  background: var(--primary) !important;
-  color: var(--white) !important;
-}
-
-.tile--done:enabled:hover,
-.tile--done:enabled:focus {
-  background: var(--primary-pressed) !important;
+.tile--done abbr,
+.tile--done:enabled:hover abbr,
+.tile--done:enabled:focus-visible abbr {
+  background: var(--primary);
+  color: var(--white);
+  font-weight: 700;
 }
 
 .tile--missed::after {
   position: absolute;
-  bottom: 5px;
+  bottom: 1px;
   left: 50%;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: var(--accent);
   content: '';
@@ -231,11 +303,11 @@ button {
 .selected-day {
   display: flex;
   justify-content: space-between;
-  margin: 8px 4px 0;
-  padding-top: 10px;
+  margin: 6px 4px 0;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
   color: var(--muted);
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .selected-day span {

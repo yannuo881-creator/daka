@@ -64,6 +64,10 @@ function App() {
     return count;
   }, [firstLogByDay, todayCompleted]);
 
+  const totalDays = firstLogByDay.size;
+  const monthPrefix = today.format('YYYY-MM');
+  const monthDays = [...firstLogByDay.keys()].filter((key) => key.startsWith(monthPrefix)).length;
+
   const handleRecord = async () => {
     if (todayCompleted || loading) return;
 
@@ -114,27 +118,38 @@ function App() {
           onClick={handleRecord}
           disabled={loading || todayCompleted}
         >
-          {todayTime ? (
+          {todayCompleted ? (
             <>
               <span className="checkin-button__icon">✓</span>
               <span className="checkin-button__label">已打卡</span>
-              <span className="checkin-button__time">{todayTime.format('HH:mm')}</span>
             </>
           ) : (
-            <span className="checkin-button__label">{loading ? '打卡中…' : '打卡'}</span>
+            <span className="checkin-button__label">{loading ? '…' : '打卡'}</span>
           )}
         </button>
 
-        <p className="streak">
-          {streak > 0 ? (
-            <>
-              已连续打卡 <strong>{streak}</strong> 天
-            </>
-          ) : (
-            '今天开始打卡吧'
-          )}
-        </p>
-        {error && <p className="error">{error}</p>}
+        {error ? (
+          <p className="checkin__status checkin__status--error">{error}</p>
+        ) : (
+          <p className="checkin__status">
+            {todayTime ? `今天 ${todayTime.format('HH:mm')} 已完成` : '今天还没打卡，点一下就好'}
+          </p>
+        )}
+      </section>
+
+      <section className="stats" aria-label="打卡统计">
+        <div className="stat">
+          <strong>{streak}</strong>
+          <span>连续天数</span>
+        </div>
+        <div className="stat">
+          <strong>{totalDays}</strong>
+          <span>累计天数</span>
+        </div>
+        <div className="stat">
+          <strong>{monthDays}</strong>
+          <span>本月天数</span>
+        </div>
       </section>
 
       <section className="calendar">
