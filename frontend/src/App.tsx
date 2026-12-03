@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
-import Calendar from 'react-calendar';
-import 'react-calendar/dist/Calendar.css';
+import { Header } from './components/Header';
+import { CheckInButton } from './components/CheckInButton';
+import { StatsRow } from './components/StatsRow';
+import { CheckInCalendar } from './components/CheckInCalendar';
+import { SettingsModal } from './components/SettingsModal';
+import { createLog, fetchLogs } from './services/api';
+import type { Log, StorageMode } from './types/log';
 import './App.css';
 
-interface Log {
-  id: number;
-  timestamp: string;
-}
-
-const API_URL = '/api/logs';
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 function parseLogTime(timestamp: string) {
@@ -23,18 +21,41 @@ function dayKey(date: dayjs.ConfigType) {
 
 function App() {
   const [logs, setLogs] = useState<Log[]>([]);
+  const [mode, setMode] = useState<StorageMode>('remote');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const loadLogs = useCallback(async () => {
+    try {
+      const result = await fetchLogs();
+      setLogs(result.logs);
+      setMode(result.mode);
+      setError(null);
+    } catch (err) {
+      console.error('Failed to fetch logs', err);
+      setError('无法获取记录，请检查网络或服务器设置。');
+    }
+  }, []);
 
   useEffect(() => {
-    axios
-      .get(API_URL)
-      .then((response) => setLogs(response.data.logs))
+    let active = true;
+    fetchLogs()
+      .then((result) => {
+        if (!active) return;
+        setLogs(result.logs);
+        setMode(result.mode);
+        setError(null);
+      })
       .catch((err) => {
+        if (!active) return;
         console.error('Failed to fetch logs', err);
-        setError('无法获取记录，请检查网络。');
+        setError('无法获取记录，请检查网络或服务器设置。');
       });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // 每天第一次打卡的时间
@@ -66,110 +87,70 @@ function App() {
 
   const totalDays = firstLogByDay.size;
   const monthPrefix = today.format('YYYY-MM');
-  const monthDays = [...firstLogByDay.keys()].filter((key) => key.startsWith(monthPrefix)).length;
+  const monthDays = [...firstLogByDay.keys()].filter((key) =>
+    key.startsWith(monthPrefix)
+  ).length;
+
+  const firstEverKey = useMemo(
+    () => [...firstLogByDay.keys()].sort()[0],
+    [firstLogByDay]
+  );
 
   const handleRecord = async () => {
     if (todayCompleted || loading) return;
 
     setLoading(true);
     try {
-      const response = await axios.post(API_URL);
-      setLogs((currentLogs) => [response.data.log, ...currentLogs]);
+      const result = await createLog();
+      setLogs((currentLogs) => [result.log, ...currentLogs]);
+      setMode(result.mode);
       setError(null);
     } catch (err) {
       console.error('Failed to record check-in', err);
-      setError('打卡失败，请再点一次。');
+      setError('打卡失败，请再点一次或检查设置。');
     } finally {
       setLoading(false);
     }
   };
 
-  // 第一次打卡之前的日子不算漏打
-  const firstEverKey = useMemo(() => [...firstLogByDay.keys()].sort()[0], [firstLogByDay]);
-
-  const tileClassName = ({ date, view }: { date: Date; view: string }) => {
-    if (view !== 'month') return null;
-    const key = dayKey(date);
-    if (firstLogByDay.has(key)) return 'tile--done';
-    if (firstEverKey && key > firstEverKey && dayjs(date).isBefore(today, 'day')) return 'tile--missed';
-    return null;
-  };
-
-  const selected = dayjs(selectedDate);
-  const selectedTime = firstLogByDay.get(dayKey(selected));
-  const selectedStatus = selectedTime
-    ? `${selectedTime.format('HH:mm')} 已打卡`
-    : selected.isAfter(today, 'day')
-      ? '还没到'
-      : '未打卡';
-
   return (
-    <main className="app">
-      <header className="header">
-        <strong>达卡健康</strong>
-        <span>
-          {today.format('M月D日')} 周{WEEKDAYS[today.day()]}
-        </span>
-      </header>
+    <div className="app-shell">
+      <div className="bg-orb bg-orb--top" aria-hidden="true" />
+      <div className="bg-orb bg-orb--bottom" aria-hidden="true" />
 
-      <section className="checkin">
-        <button
-          className={`checkin-button ${todayCompleted ? 'checkin-button--done' : ''}`}
-          onClick={handleRecord}
-          disabled={loading || todayCompleted}
-        >
-          {todayCompleted ? (
-            <>
-              <span className="checkin-button__icon">✓</span>
-              <span className="checkin-button__label">已打卡</span>
-            </>
-          ) : (
-            <span className="checkin-button__label">{loading ? '…' : '打卡'}</span>
-          )}
-        </button>
-
-        {error ? (
-          <p className="checkin__status checkin__status--error">{error}</p>
-        ) : (
-          <p className="checkin__status">
-            {todayTime ? `今天 ${todayTime.format('HH:mm')} 已完成` : '今天还没打卡，点一下就好'}
-          </p>
-        )}
-      </section>
-
-      <section className="stats" aria-label="打卡统计">
-        <div className="stat">
-          <strong>{streak}</strong>
-          <span>连续天数</span>
-        </div>
-        <div className="stat">
-          <strong>{totalDays}</strong>
-          <span>累计天数</span>
-        </div>
-        <div className="stat">
-          <strong>{monthDays}</strong>
-          <span>本月天数</span>
-        </div>
-      </section>
-
-      <section className="calendar">
-        <Calendar
-          onChange={(val) => setSelectedDate(val as Date)}
-          value={selectedDate}
-          tileClassName={tileClassName}
-          locale="zh-CN"
-          formatDay={(_, date) => String(date.getDate())}
-          formatShortWeekday={(_, date) => WEEKDAYS[date.getDay()]}
-          minDetail="month"
-          prev2Label={null}
-          next2Label={null}
+      <main className="app">
+        <Header
+          dateLabel={`${today.format('M月D日')} 周${WEEKDAYS[today.day()]}`}
+          mode={mode}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
-        <p className="selected-day">
-          {selected.format('M月D日')}
-          <span className={selectedTime ? 'is-done' : ''}>{selectedStatus}</span>
-        </p>
-      </section>
-    </main>
+
+        <CheckInButton
+          todayCompleted={todayCompleted}
+          todayTime={todayTime}
+          loading={loading}
+          error={error}
+          onRecord={handleRecord}
+        />
+
+        <StatsRow streak={streak} totalDays={totalDays} monthDays={monthDays} />
+
+        <CheckInCalendar
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          firstLogByDay={firstLogByDay}
+          firstEverKey={firstEverKey}
+          today={today}
+          weekdays={WEEKDAYS}
+        />
+      </main>
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={() => void loadLogs()}
+      />
+    </div>
   );
 }
 
